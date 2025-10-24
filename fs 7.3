@@ -1,0 +1,102 @@
+// server.js (Express + Socket.io backend)
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const cors = require('cors');
+const app = express();
+app.use(cors());
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+io.on('connection', (socket) => {
+  socket.on('chat message', (msg) => {
+    io.emit('chat message', msg);
+  });
+});
+server.listen(5000, () => {
+  console.log('Socket.io server listening on port 5000');
+});
+
+// ChatApp.js (React component)
+import React, { useState, useEffect, useRef } from 'react';
+import { io } from 'socket.io-client';
+const socket = io('http://localhost:5000');
+const ChatApp = () => {
+  const [name, setName] = useState('');
+  const [entered, setEntered] = useState(false);
+  const [message, setMessage] = useState('');
+  const [messages, setMessages] = useState([]);
+  const messagesEndRef = useRef(null);
+  useEffect(() => {
+    socket.on('chat message', (msg) => {
+      setMessages(msgs => [...msgs, msg]);
+    });
+    return () => { socket.off('chat message'); };
+  }, []);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+  const handleSend = (e) => {
+    e.preventDefault();
+    if (!message.trim() || !name) return;
+    const now = new Date();
+    const time = now.toLocaleTimeString('en-US', { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const formatted = `${name} [${time}]: ${message}`;
+    socket.emit('chat message', formatted);
+    setMessage('');
+  };
+  if (!entered)
+    return (
+      <div style={{ textAlign: "center", marginTop: 44 }}>
+        <div style={{ fontSize: 25, fontWeight: "bold" }}>Real-Time Chat</div>
+        <input
+          style={{ margin: "30px 0", padding: "5px 12px", fontSize: "16px" }}
+          autoFocus
+          placeholder="Enter your name"
+          value={name}
+          onChange={e => setName(e.target.value)}
+        /><br />
+        <button onClick={() => name.trim() && setEntered(true)} style={{
+          margin: "10px 0", padding: "6px 30px", fontSize: 15, cursor: "pointer"
+        }}>Join</button>
+      </div>
+    );
+  return (
+    <div style={{
+      border: "2px solid #222", borderRadius: 6,
+      width: 410, margin: "34px auto", background: "#fff", padding: "22px"
+    }}>
+      <div style={{ fontSize: 24, fontWeight: 700, textAlign: "center" }}>Real-Time Chat</div>
+      <div style={{
+        minHeight: 240, height: 240, margin: "21px 0", padding: "7px 8px",
+        border: "1px solid #999", borderRadius: 5, background: "#fafafa",
+        overflowY: "auto", fontFamily: "monospace", fontSize: 15, whiteSpace: "pre-line"
+      }}>
+        {messages.map((msg, i) => <div key={i}>{msg}</div>)}
+        <div ref={messagesEndRef} />
+      </div>
+      <form onSubmit={handleSend} style={{ display: 'flex', alignItems: 'center' }}>
+        <input
+          placeholder="Type your message..."
+          value={message}
+          onChange={e => setMessage(e.target.value)}
+          style={{
+            flex: 1, padding: "8px 9px", fontSize: 15,
+            borderRadius: 3, border: "1px solid #bbb"
+          }}
+        />
+        <button type="submit" style={{
+          marginLeft: 8, background: "#198CFF", color: "#fff",
+          border: "none", borderRadius: 4, padding: "7px 30px", cursor: "pointer", fontSize: 16
+        }}>Send</button>
+      </form>
+    </div>
+  );
+};
+export default ChatApp;
+
+// index.js (React app entry)
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import ChatApp from './ChatApp';
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<ChatApp />);
